@@ -7,14 +7,14 @@ let p=null,ready=false,apiReady=false,serial=0,error=0,busy=false,ended=false,ge
 function notice(t){document.getElementById('notice').textContent=t;}
 function onYouTubeIframeAPIReady(){apiReady=true;notice('Ready for music');}
 function newPlayer(c){
- const g=++generation;ready=false;error=0;ended=false;
+ const g=++generation;let shufflePending=c.action==='playlist'&&c.shuffle===true;ready=false;error=0;ended=false;
  if(p){try{p.destroy();}catch(e){console.warn(e);}p=null;}
  const old=document.getElementById('player');if(old)old.remove();
  const div=document.createElement('div');div.id='player';document.body.insertBefore(div,document.getElementById('notice'));
  const vars={origin:location.origin,playsinline:1,autoplay:1};
  const options={width:'100%',height:'100%',playerVars:vars,events:{
  onReady:e=>{if(g!==generation)return;ready=true;notice('');e.target.playVideo();},
- onStateChange:e=>{if(g===generation&&e.data===0)ended=true;},
+ onStateChange:e=>{if(g!==generation)return;if(e.data===1&&c.action==='playlist'){e.target.setLoop(true);if(shufflePending&&(e.target.getPlaylist()||[]).length){shufflePending=false;e.target.setShuffle(true);}}if(e.data===0)ended=true;},
  onError:e=>{if(g!==generation)return;error=e.data;console.error('Unholy Sounds YouTube error',error,'command',serial,'video',c.id);notice('YouTube error '+error);},
  onAutoplayBlocked:()=>{if(g===generation)notice('Click Play using OBS Interact');}}};
  if(c.action==='video')options.videoId=c.id;else{vars.listType='playlist';vars.list=c.id;}
