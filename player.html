@@ -1,0 +1,34 @@
+<!doctype html><html><head><meta name="referrer" content="strict-origin-when-cross-origin"><style>html,body,#player{margin:0;width:100%;height:100%;background:#111}#notice{position:absolute;bottom:0;color:white;background:#111;font:14px Arial;pointer-events:none}</style></head><body><div id="player"></div><div id="notice">Unholy Sounds: waiting for YouTube</div><script src="https://www.youtube.com/iframe_api"></script><script>
+const parentOrigin=new URLSearchParams(location.hash.slice(1)).get('parent');
+let pending=null,requestId=0;
+window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==parentOrigin||!pending||e.data?.id!==pending.id)return;const x=pending;pending=null;clearTimeout(x.timer);if(e.data.error)x.reject(Error(e.data.error));else x.resolve(e.data.command);});
+function remotePoll(q){return new Promise((resolve,reject)=>{const id=++requestId;const timer=setTimeout(()=>{pending=null;reject(Error('Local bridge timeout'));},4000);pending={id,timer,resolve,reject};parent.postMessage({kind:'unholy-poll',id,query:q.toString()},parentOrigin);});}
+let p=null,ready=false,apiReady=false,serial=0,error=0,busy=false,ended=false,generation=0;
+function notice(t){document.getElementById('notice').textContent=t;}
+function onYouTubeIframeAPIReady(){apiReady=true;notice('Ready for music');}
+function newPlayer(c){
+ const g=++generation;ready=false;error=0;ended=false;
+ if(p){try{p.destroy();}catch(e){console.warn(e);}p=null;}
+ const old=document.getElementById('player');if(old)old.remove();
+ const div=document.createElement('div');div.id='player';document.body.insertBefore(div,document.getElementById('notice'));
+ const vars={origin:location.origin,playsinline:1,autoplay:1};
+ const options={width:'100%',height:'100%',playerVars:vars,events:{
+ onReady:e=>{if(g!==generation)return;ready=true;notice('');e.target.playVideo();},
+ onStateChange:e=>{if(g===generation&&e.data===0)ended=true;},
+ onError:e=>{if(g!==generation)return;error=e.data;console.error('Unholy Sounds YouTube error',error,'command',serial,'video',c.id);notice('YouTube error '+error);},
+ onAutoplayBlocked:()=>{if(g===generation)notice('Click Play using OBS Interact');}}};
+ if(c.action==='video')options.videoId=c.id;else{vars.listType='playlist';vars.list=c.id;}
+ p=new YT.Player('player',options);
+}
+setInterval(async()=>{if(!apiReady||busy)return;busy=true;try{
+ let d=ready?(p.getVideoData()||{}):{};
+ let q=new URLSearchParams({serial,state:ready?p.getPlayerState():-1,title:d.title||'',artist:d.author||'',time:ready?p.getCurrentTime()||0:0,duration:ready?p.getDuration()||0:0,error,ended:ended?1:0});
+ let reportedEnd=ended;ended=false;let c;
+ try{c=await remotePoll(q);}catch(e){ended=ended||reportedEnd;throw e;}
+ if(c.serial&&c.serial!==serial){
+ if(c.action==='video'||c.action==='playlist'){serial=c.serial;newPlayer(c);}
+ else if(ready||c.action==='stop'){serial=c.serial;error=0;ended=false;
+ switch(c.action){case 'play':p.playVideo();break;case 'pause':p.pauseVideo();break;case 'stop':++generation;if(p)p.destroy();p=null;ready=false;break;case 'next':{let list=p.getPlaylist()||[],i=p.getPlaylistIndex();if(list.length&&i>=0)p.playVideoAt((i+1)%list.length);else p.nextVideo();break;}}}
+ }
+}catch(e){console.error('Unholy Sounds player poll failed',e);}finally{busy=false}},500);
+</script></body></html>
